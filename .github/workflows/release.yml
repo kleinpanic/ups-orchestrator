@@ -29,6 +29,15 @@ jobs:
           mypy
           pytest -q
 
+      - name: Check tag matches package version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')"
+          if [ "$tag" != "$version" ]; then
+            echo "::error::Tag v$tag does not match pyproject version $version"
+            exit 1
+          fi
+
       - name: Build wheel + sdist
         run: python -m build
 
@@ -39,6 +48,26 @@ jobs:
         with:
           name: dist
           path: dist/*
+
+  pypi:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    # PyPI trusted publishing: no API token is stored in the repo. PyPI must list
+    # this repo + workflow (release.yml) + environment (pypi) as a trusted publisher.
+    environment:
+      name: pypi
+      url: https://pypi.org/project/ups-orchestrator/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: dist
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
 
   release:
     name: Publish GitHub Release
